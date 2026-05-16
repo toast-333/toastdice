@@ -29,22 +29,22 @@ struct ContentView: View {
                 HStack{
                     Button("-") {
                         playerNum -= 1
+                        win = [0, 0, 0, 0]
                     }
                     .disabled((playerNum - 1) * isgaming == 0)
                     .buttonStyle(.bordered)
-                    Text("玩家人數")
+                    Text("玩家總數")
                         .font(.title3)
                     Button("+") {
                         playerNum += 1
+                        win = [0, 0, 0, 0]
                     }
                     .disabled((playerNum - 4) * isgaming == 0)
                     .buttonStyle(.bordered)
                 }
                 HStack(spacing: 40) {
                     playerInfo(index: 0)
-                    if playerNum >= 2 {
-                        playerInfo(index: 1)
-                    }
+                    playerInfo(index: 1)
                 }
                 HStack(spacing: 40) {
                     if playerNum >= 3 {
@@ -55,8 +55,7 @@ struct ContentView: View {
                     }
                 }
                 
-                Button("點我切換\(2 - mode)塊吐司模式(重新記錄獲勝數)") {
-                    win = [0, 0, 0, 0]
+                Button("點我切換\(2 - mode)塊吐司模式") {
                     mode = 1 - mode
                     bomb = mode - 1
                 }
@@ -72,8 +71,13 @@ struct ContentView: View {
                             .scaledToFit()
                     }
                 }
-                Text(winner == nil ? "輪到玩家 \(currentPlayer+1) （第\(round)輪）" : "玩家 \(winner!+1) 勝利！")
-                    .font(.title2).foregroundColor(.primary)
+                if playerNum * currentPlayer == 1{
+                    Text(winner == nil ? "輪到吐司電腦  （第\(round)輪）" : "吐司電腦勝利！")
+                        .font(.title2).foregroundColor(.primary)
+                } else {
+                    Text(winner == nil ? "輪到玩家 \(currentPlayer+1) （第\(round)輪）" : "玩家 \(winner!+1) 勝利！")
+                        .font(.title2).foregroundColor(.primary)
+                }
                 VStack {
                         HStack(spacing: 20 ){
                         Image(systemName: "die.face.\(dice)")
@@ -92,16 +96,19 @@ struct ContentView: View {
                         rollDice()
                     }
                     .disabled(max(playerScores[currentPlayer], bomb) >= 100)
+                    .disabled(playerNum * currentPlayer == 1)
                     .buttonStyle(.borderedProminent)
                     Button("收下分數") {
                         hold()
                     }
                     .disabled(dice + bomb  == dice2 * mode)
+                    .disabled(playerNum * currentPlayer == 1)
                     .buttonStyle(.borderedProminent)
                 }
                 Button("重新開始") {
                     resetGame()
                 }
+                .disabled(playerNum * currentPlayer == 1 && winner == nil)
                 .padding(.top)
             }
             .padding()
@@ -111,9 +118,15 @@ struct ContentView: View {
     @ViewBuilder
     func playerInfo(index: Int) -> some View {
         VStack {
-            Text("玩家\(index+1)")
-                .font(.title3)
-                .foregroundColor(currentPlayer == index ? .blue : .primary)
+            if playerNum - index == 0 {
+                Text("吐司電腦")
+                    .font(.title3)
+                    .foregroundColor(currentPlayer == index ? .blue : .primary)
+            } else {
+                Text("玩家\(index+1)")
+                    .font(.title3)
+                    .foregroundColor(currentPlayer == index ? .blue : .primary)
+            }
             Text("總分：\(playerScores[index])")
                 .fontWeight(.bold)
             Text("累積獲勝：\(win[index])")
@@ -145,16 +158,19 @@ struct ContentView: View {
     func hold() {
         playerScores[currentPlayer] += roundScore
         roundScore = 0
+        bomb = dice2 * mode - dice
         if playerScores[currentPlayer] >= 100 {
             winner = currentPlayer
             win[currentPlayer] += 1
-        } else if currentPlayer == playerNum - 1 {
+        } else if currentPlayer + 1 == max(playerNum, 2) {
             currentPlayer = 0
             round += 1
         } else {
             currentPlayer += 1
+            if playerNum == 1{
+                computer()
+            }
         }
-        bomb = dice2 * mode - dice
     }
         
     func resetGame() {
@@ -167,6 +183,22 @@ struct ContentView: View {
         bomb = mode - 1
         isgaming = 1
         round = 1
+    }
+    
+    func computer() {
+        if max(playerScores[currentPlayer] + roundScore, bomb) >= 100 && dice + bomb != dice2 * mode {
+            hold()
+        } else {
+            Task {
+                rollDice()
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                if dice + bomb != dice2 * mode && Int.random(in: 1...3 - mode) == 1 {
+                        hold()
+                } else {
+                    computer()
+                }
+            }
+        }
     }
 }
 
