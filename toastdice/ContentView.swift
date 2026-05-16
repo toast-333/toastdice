@@ -8,47 +8,74 @@
 import SwiftUI
 
 struct ContentView: View {
-    @State private var playerScores = [0, 0] // 玩家 1、2 總分
-    @State private var currentPlayer = 0 // 當前玩家 (0 或 1)
+    @State private var playerScores = [0, 0, 0, 0] // 玩家總分
+    @State private var currentPlayer = 0 // 當前玩家
     @State private var roundScore = 0 // 本輪累積分數
     @State private var dice = 1 // 目前骰子點數
     @State private var dice2 = 1 // 目前骰子點數(第二顆）
     @State private var winner: Int? = nil // 勝利玩家
-    @State private var win = [0, 0] //玩家累計勝場數
-    @State private var mode = 0 //當前遊戲模式 （0 或 1）
-    @State private var bomb = 0 //爆掉檢測（悲慘地換人）
+    @State private var win = [0, 0, 0, 0] //玩家累計勝場數
+    @State private var mode = 0 //當前遊戲模式（0 或 1）
+    @State private var bomb = -1 //爆掉檢測（悲慘地換人）+ 按鈕檢測
+    @State private var playerNum = 2 //玩家人數
+    @State private var isgaming = 1 //是否在遊戲中（0 是遊戲中）
+    @State private var round = 1 // 計算輪數
 
     var body: some View {
         ZStack {
             Color.sirin.ignoresSafeArea()
             VStack(spacing: 20) {
                 Text("吐司骰子遊戲").font(.largeTitle).bold()
+                HStack{
+                    Button("-") {
+                        playerNum -= 1
+                    }
+                    .disabled((playerNum - 1) * isgaming == 0)
+                    .buttonStyle(.bordered)
+                    Text("玩家人數")
+                        .font(.title3)
+                    Button("+") {
+                        playerNum += 1
+                    }
+                    .disabled((playerNum - 4) * isgaming == 0)
+                    .buttonStyle(.bordered)
+                }
                 HStack(spacing: 40) {
                     playerInfo(index: 0)
-                    playerInfo(index: 1)
+                    if playerNum >= 2 {
+                        playerInfo(index: 1)
+                    }
                 }
-                HStack(spacing: 0 ){
+                HStack(spacing: 40) {
+                    if playerNum >= 3 {
+                        playerInfo(index: 2)
+                    }
+                    if playerNum >= 4 {
+                        playerInfo(index: 3)
+                    }
+                }
+                
+                Button("點我切換\(2 - mode)塊吐司模式(重新記錄獲勝數)") {
+                    win = [0, 0, 0, 0]
+                    mode = 1 - mode
+                    bomb = mode - 1
+                }
+                .buttonStyle(.glassProminent)
+                .disabled(isgaming == 0)
+                HStack{
                     Image(.toast)
                     .resizable()
                     .scaledToFit()
-                    if mode == 1 {
+                    if  mode == 1{
                         Image(.toast)
-                        .resizable()
-                        .scaledToFit()
+                            .resizable()
+                            .scaledToFit()
                     }
                 }
-                Button("點我切換\(2-mode)塊吐司模式(重新記錄獲勝數)") {
-                    resetGame()
-                    win = [0, 0]
-                    mode = 1 - mode
-                }
-                .buttonStyle(.glassProminent)
-                Spacer()
-                Text(winner == nil ? "輪到玩家 \(currentPlayer+1)" : "玩家 \(winner!+1) 勝利！")
+                Text(winner == nil ? "輪到玩家 \(currentPlayer+1) （第\(round)輪）" : "玩家 \(winner!+1) 勝利！")
                     .font(.title2).foregroundColor(.primary)
                 VStack {
-                    Text("目前骰子：")
-                    HStack(spacing: 20 ){
+                        HStack(spacing: 20 ){
                         Image(systemName: "die.face.\(dice)")
                             .resizable().frame(width: 60, height: 60)
                             .foregroundColor(.accentColor)
@@ -64,15 +91,13 @@ struct ContentView: View {
                     Button("擲骰子") {
                         rollDice()
                     }
-                    .disabled(winner != nil)
-                    .disabled(bomb == 6)
+                    .disabled(max(playerScores[currentPlayer], bomb) >= 100)
                     .buttonStyle(.borderedProminent)
                     Button("收下分數") {
                         hold()
                     }
-                    .disabled(winner != nil)
                     .disabled(dice + bomb  == dice2 * mode)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.borderedProminent)
                 }
                 Button("重新開始") {
                     resetGame()
@@ -99,47 +124,50 @@ struct ContentView: View {
     }
     
     func rollDice() {
+        bomb = 0
+        isgaming = 0
         dice = Int.random(in: 1...6)
         dice2 = Int.random(in: 1...6)
         if dice == 1 {
             roundScore = 0
-            bomb = 6
+            bomb = 100
             if mode * dice2 == 1{
                 playerScores[currentPlayer] = 0
             }
-        } else {
-            if mode * dice2 == 1{
+        } else if mode * dice2 == 1{
                 roundScore = 0
-                bomb = 6
-            }else{
+                bomb = 100
+        } else {
                 roundScore += dice + dice2 * mode
-            }
         }
     }
         
-        func hold() {
-            playerScores[currentPlayer] += roundScore
-            roundScore = 0
-            if playerScores[currentPlayer] >= 100 {
-                winner = currentPlayer
-                win[currentPlayer] += 1
-            } else {
-                switchPlayer()
-            }
-        }
-        
-        func switchPlayer() {
-            currentPlayer = 1 - currentPlayer
-            bomb = 0
-        }
-        
-        func resetGame() {
-            playerScores = [0, 0]
+    func hold() {
+        playerScores[currentPlayer] += roundScore
+        roundScore = 0
+        if playerScores[currentPlayer] >= 100 {
+            winner = currentPlayer
+            win[currentPlayer] += 1
+        } else if currentPlayer == playerNum - 1 {
             currentPlayer = 0
-            roundScore = 0
-            dice = 1
-            winner = nil
+            round += 1
+        } else {
+            currentPlayer += 1
         }
+        bomb = dice2 * mode - dice
+    }
+        
+    func resetGame() {
+        playerScores = [0, 0, 0, 0]
+        currentPlayer = 0
+        roundScore = 0
+        dice = 1
+        dice2 = 1
+        winner = nil
+        bomb = mode - 1
+        isgaming = 1
+        round = 1
+    }
 }
 
 #Preview {
